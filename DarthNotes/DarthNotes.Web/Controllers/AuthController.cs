@@ -1,10 +1,9 @@
 using System.Diagnostics;
 using System.Security.Claims;
-using DarthNotes.Enums;
 using Microsoft.AspNetCore.Mvc;
 using DarthNotes.Web.Models;
 using DarthNotes.Web.Services.Auth;
-using MapsterMapper;
+//using MapsterMapper;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
@@ -16,17 +15,18 @@ public class AuthController : Controller
 {
     private readonly IUserService _userService;
     private readonly IUserContext _userContext;
-    private readonly IMapper _mapper;
+    //private readonly IMapper _mapper;
     
     public AuthController(IUserService userService,
-        IMapper mapper,
+        //IMapper mapper,
         IUserContext userContext)
     {
-        _mapper = mapper;
+        //_mapper = mapper;
         _userService = userService;
         _userContext = userContext;
     }
     
+    //todo[vg]:check
     public IActionResult GoogleLogin(bool isForApp = false)
     {
         string redirectUrl;
@@ -45,6 +45,7 @@ public class AuthController : Controller
         //todo[vg]: read about Challenge
     }
 
+    //todo[vg]:check
     [HttpGet]
     public async Task<IActionResult> GoogleAppResponse()
     {
@@ -55,6 +56,7 @@ public class AuthController : Controller
         return Redirect($"darthnotes://auth-success?token={Uri.EscapeDataString(token)}");
     }
     
+    //todo[vg]:check
     public async Task<IActionResult> GoogleResponse()
     {
         int userId = await GetUserIdFromClaims();
@@ -62,6 +64,7 @@ public class AuthController : Controller
         return RedirectToAction("Index", "Home");
     }
 
+    //todo[vg]:check
     [HttpGet]
     public async Task<IActionResult> LoginByOTP(string? otp)
     {
@@ -96,6 +99,7 @@ public class AuthController : Controller
         return RedirectToAction("Index", "Home");
     }
     
+    //todo[vg]:check
     private async Task<int> GetUserIdFromClaims()
     {
         var result = await HttpContext.AuthenticateAsync();
@@ -106,32 +110,27 @@ public class AuthController : Controller
         // Example: get email
         var email = claims?.FirstOrDefault(x => x.Type.Contains("email"))?.Value;
 
-        var userId = await _userService.GetUserIdAsync(email, UserTypeEnum.GoogleAuth);
+        var userId = await _userService.GetUserIdAsync(email);
 
         return userId.Value;
     }
 
+    //todo[vg]:check
     public async Task<IActionResult> Logout()
     {
         await HttpContext.SignOutAsync();
         return RedirectToAction("Index", "Home");
     }
 
-    [Authorize]
-    [HttpGet]
-    public async Task<IActionResult> Profile()
-    {
-        var userId = _userContext.GetUserId().Value;
-        var user = await _userService.GetUserAsync(userId);
-        var model = _mapper.Map<UserModel>(user);
-        return View("Profile", model);
-    }
+    // [Authorize]
+    // [HttpGet]
+    // public async Task<IActionResult> Profile()
+    // {
+    //     var userId = _userContext.GetUserId().Value;
+    //     var user = await _userService.GetUserAsync(userId);
+    //     var model = _mapper.Map<UserModel>(user);
+    //     return View("Profile", model);
+    // }
 
-    [HttpPost]
-    public async Task<IActionResult> UpdateProfileAsync(UserModel model)
-    {
-        await _userService.UpdateUserProfileAsync(model.Id, model.IsPasswordAuthEnabled, model.Password);
-        return RedirectToAction("Profile");
-    }
     
 }

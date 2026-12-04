@@ -6,5 +6,5 @@ public class NoteEntity : BaseEntity
     public UserEntity User { get; set; }
     public string? Content { get; set; }
     public string? Name { get; set; }
-    public List<TagEntity> Tags { get; set; }
+    public List<NoteTagEntity> ConnectedTags { get; set; }
 }

@@ -1,10 +1,10 @@
 using System.Security.Claims;
 using DarthNotes.DB;
 using DarthNotes.DB.Repositories;
-using DarthNotes.Enums;
+using DarthNotes.Web.Mapping;
 using DarthNotes.Web.Services;
 using DarthNotes.Web.Services.Auth;
-using Mapster;
+//using Mapster;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +18,8 @@ ConfigureServices(builder.Services, builder.Configuration);
 var app = builder.Build();
 
 var updateDbConfig = builder.Configuration["AutoUpdateDatabase"];
-if (!String.IsNullOrWhiteSpace(updateDbConfig) && updateDbConfig.Equals(bool.TrueString, StringComparison.OrdinalIgnoreCase))
+if (!String.IsNullOrWhiteSpace(updateDbConfig) &&
+    updateDbConfig.Equals(bool.TrueString, StringComparison.OrdinalIgnoreCase))
 {
     Console.WriteLine("Updating Database");
     UpdateDatabase(app);
@@ -52,7 +53,7 @@ void ConfigureServices(IServiceCollection services, IConfiguration configuration
 {
     builder.Services.AddHttpContextAccessor();
     services.AddControllersWithViews();
-    
+
     // Add authentication
     services.AddAuthentication(options =>
         {
@@ -75,7 +76,7 @@ void ConfigureServices(IServiceCollection services, IConfiguration configuration
                     {
                         var userService = context.HttpContext.RequestServices.GetRequiredService<IUserService>();
 
-                        var dbUserId = await userService.GetUserIdAsync(email, UserTypeEnum.GoogleAuth);
+                        var dbUserId = await userService.GetUserIdAsync(email);
 
                         if (dbUserId.HasValue)
                         {
@@ -95,18 +96,22 @@ void ConfigureServices(IServiceCollection services, IConfiguration configuration
     services.AddScoped<INotesService, NotesService>();
     services.AddScoped<IUserContext, UserContext>();
     
-    builder.Services.AddMapster();
+    services.AddSingleton<Mapper>();
+
+    //builder.Services.AddMapster();
 }
 
 void ConfigureDatabase(IServiceCollection services, IConfiguration configuration)
 {
     services.AddDbContext<Database>(options =>
         options.UseSqlServer(
-            builder.Configuration.GetConnectionString("DefaultConnection")));
+                builder.Configuration.GetConnectionString("DefaultConnection"))
+            .LogTo(Console.WriteLine, new List<string>() { DbLoggerCategory.Database.Command.Name },
+                LogLevel.Information, null)
+    );
     services.AddScoped(typeof(IBaseRepository<>), typeof(BaseRepository<>));
     services.AddScoped<IUnitOfWork, UnitOfWork>();
     services.AddScoped<INotesRepository, NotesRepository>();
-
 }
 
 void UpdateDatabase(WebApplication application)
@@ -115,6 +120,5 @@ void UpdateDatabase(WebApplication application)
     {
         var db = scope.ServiceProvider.GetRequiredService<Database>();
         db.Database.Migrate();
-
     }
 }

@@ -1,52 +1,101 @@
 using DarthNotes.DB;
 using DarthNotes.DB.Entities;
 using DarthNotes.DB.Repositories;
-using DarthNotes.Web.DTO;
+//using DarthNotes.Web.DTO;
 using DarthNotes.Web.Models;
 using DarthNotes.Web.Services.Auth;
-using MapsterMapper;
+//using MapsterMapper;
 
 namespace DarthNotes.Web.Services;
 
 public interface INotesService
 {
-    Task<int?> CreateAsync(NoteDto note);
-    Task<NoteDto> GetAsync(int id);
-    Task UpdateAsync(NoteDto note);
+    Task<int?> CreateAsync(NoteEntity note);
+    Task<NoteEntity> GetAsync(int id);
+    Task UpdateAsync(NoteEntity note);
     Task<bool> DeleteAsync(int id);
     
-    Task<List<NoteDto>> ListAsync(int userId);
-    
+    Task<List<NoteEntity>> ListAsync(int userId);
+    Task<List<TagEntity>> GetALlTags();
+
 }
 
 public class NotesService : INotesService
 {
-    private readonly IMapper _mapper;    
+    //private readonly IMapper _mapper;    
     private readonly INotesRepository _noteRepository;
     private readonly IBaseRepository<TagEntity> _tagsRepository;
+    private readonly IBaseRepository<NoteTagEntity> _noteTagsRepository;
     private readonly IUserContext _userContext;
     private readonly IUnitOfWork _uow;
     
-    public NotesService(IMapper mapper,
+    public NotesService(
+        //IMapper mapper,
         INotesRepository noteRepository,
         IBaseRepository<TagEntity> tagsRepository,
+        IBaseRepository<NoteTagEntity> noteTagsRepository,
         IUserContext userContext,
         IUnitOfWork uow)
     {
         _uow = uow;
-        _mapper = mapper;
+        //_mapper = mapper;
         _noteRepository = noteRepository;
         _userContext = userContext;
         _tagsRepository = tagsRepository;
+        _noteTagsRepository = noteTagsRepository;
     }
 
-    public async Task UpdateAsync(NoteDto note)
+    //todo[vg]:check
+    public async Task UpdateAsync(NoteEntity note)
     {
-        var entity = _mapper.Map<NoteEntity>(note);
-        await _noteRepository.UpdateAsync(entity);
-        await _uow.SaveChangesAsync();
+        //var entity = _mapper.Map<NoteEntity>(note);
+        var entity = note;
+        
+        using (var scope = _uow.CreateScope())
+        {
+            // New Tags
+            //Todo: New Tags
+            
+            // Manage tag connections
+            // Existing connections
+            List<NoteTagEntity> dbNoteTags = await _noteTagsRepository.FindAsync(x => x.NoteId == note.Id);
+            // Add New
+            foreach (var newConnection in note.ConnectedTags.Where(x =>
+                         !dbNoteTags.Any(c => c.NoteId == x.NoteId && c.TagId == x.TagId)))
+            {
+                newConnection.Tag = null;
+                await _noteTagsRepository.AddAsync(newConnection);
+            }
+            //Todo:Delete removed
+            foreach (var removedConnection in dbNoteTags.Where(x => !note.ConnectedTags.Any(a => a.TagId == x.TagId)))
+            {
+                await _noteTagsRepository.RemoveAsync(removedConnection);
+
+            }
+            //dbNoteTags.RemoveAll(x => !note.ConnectedTags.Any(a => a.Id == x.Id));
+            
+            //todo:update tags
+            //var existingTags = _
+            // var existingTags = entity.Tags;
+            // entity.Tags.RemoveAll(x => true);
+            // foreach (var tagName in ParseTagNames(entity.Name))
+            // {
+            //     var tag = await GetTagEntityAsync(tagName);
+            //     entity.Tags.Add(tag);
+            // }
+            
+            //await _noteRepository.UpdateAsync(entity);
+            await scope.Complete();
+        }
+        //await _uow.SaveChangesAsync();
     }
 
+    public async Task<List<TagEntity>> GetALlTags()
+    {
+        return await _tagsRepository.FindAsync(x => true, false);
+    }
+    
+    //todo[vg]:check
     private async Task<TagEntity> GetTagEntityAsync(string tagName)
     {
         var existingTags = await _tagsRepository.FindAsync(x => x.Name == tagName);
@@ -65,10 +114,12 @@ public class NotesService : INotesService
         return newTag;
     }
     
-    public async Task<int?> CreateAsync(NoteDto note)
+    //todo[vg]:check
+    public async Task<int?> CreateAsync(NoteEntity note)
     {
         //await PrepareAsync(note); //Populates Tags parameter
-        var entity = _mapper.Map<NoteEntity>(note);
+        //var entity = _mapper.Map<NoteEntity>(note);
+        var entity = note;
         
         //Check user
         if (entity.UserId != _userContext.GetUserId())
@@ -78,12 +129,12 @@ public class NotesService : INotesService
 
         using (var scope = _uow.CreateScope())
         {
-            entity.Tags = new();
-            foreach (var tagName in ParseTagNames(entity.Name))
-            {
-                var tag = await GetTagEntityAsync(tagName);
-                entity.Tags.Add(tag);
-            }
+            // entity.Tags = new();
+            // foreach (var tagName in ParseTagNames(entity.Name))
+            // {
+            //     var tag = await GetTagEntityAsync(tagName);
+            //     entity.Tags.Add(tag);
+            // }
             
             await _noteRepository.AddAsync(entity);
             await scope.Complete();
@@ -92,20 +143,22 @@ public class NotesService : INotesService
         return entity.Id;
     }
 
-    public async Task<List<NoteDto>> ListAsync(int userId)
+    public async Task<List<NoteEntity>> ListAsync(int userId)
     {
-        var entities = await _noteRepository.FindAsync(x => x.UserId == userId);
-        var notes = _mapper.Map<List<NoteDto>>(entities);
-        return notes;
+        var entities = await _noteRepository
+            .FindAsync(x => x.UserId == userId);
+        return entities;
     }
 
-    public async Task<NoteDto> GetAsync(int id)
+    //todo[vg]:check
+    public async Task<NoteEntity> GetAsync(int id)
     {
         var note = await _noteRepository.GetByIdAsync(id);
-        var noteDto = _mapper.Map<NoteDto>(note);
-        return noteDto;
+        //var noteDto = _mapper.Map<NoteDto>(note);
+        return note;
     }
 
+    //todo[vg]:check
     public async Task<bool> DeleteAsync(int id)
     {
         var note = await _noteRepository.GetByIdAsync(id);
@@ -119,6 +172,7 @@ public class NotesService : INotesService
         return false;
     }
 
+    //todo[vg]:check
     private List<string> ParseTagNames(string input)
     {
         return input.Split(' ', '\r', '\n')

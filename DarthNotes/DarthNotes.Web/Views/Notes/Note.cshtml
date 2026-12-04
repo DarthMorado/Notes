@@ -5,40 +5,168 @@
     Layout = "_Layout";
 }
 
-<form method="POST" asp-action="Save" >
+<form method="POST" asp-action="Save">
     <input hidden asp-for="Id"></input>
 
     <div class="input-group mb-3">
         <div class="input-group-prepend">
             @if (Model.Mode == ModelMode.View)
             {
-                <a class="btn btn-outline-secondary" asp-route-id="@Model.Id"  asp-action="Update">Edit</a>
+                <a class="btn btn-outline-secondary" asp-route-id="@Model.Id" asp-action="Update">Edit</a>
             }
             else
             {
-                <button class="btn btn-outline-secondary"  type="submit" asp-action="Save">Save</button>
+                <button class="btn btn-outline-secondary" type="submit" asp-action="Save">Save</button>
             }
         </div>
-        <input asp-for="Name" type="text" class="form-control" placeholder="Name" aria-label="" aria-describedby="basic-addon1">
+        <input asp-for="Name" type="text" class="form-control" placeholder="Name" aria-label=""
+               aria-describedby="basic-addon1">
         <div class="ms-auto">
-            <a class="btn btn-danger" asp-route-id="@Model.Id" asp-action="Delete" >Delete</a>
+            <a class="btn btn-danger" asp-route-id="@Model.Id" asp-action="Delete">Delete</a>
         </div>
     </div>
-    
-    @if (Model.Tags != null && Model.Tags.Any())
-    {
-        @foreach (var tag in Model.Tags)
+
+    <div id="tags-container" class="mb-2">
+        @if (Model.Tags != null && Model.Tags.Any())
         {
-            <span class="badge bg-secondary">@tag</span>
+            @for (var i = 0; i < Model.Tags.Count; i++)
+            {
+                <span class="tag-item badge rounded-pill bg-primary d-inline-flex align-items-center gap-2">
+                    <input type="hidden" asp-for="Tags[i].Id"/>
+                    <input type="hidden" asp-for="Tags[i].Name"/>
+                    @Model.Tags[i].Name
+                    @if (Model.Mode != ModelMode.View)
+                    {
+                        <button type="button"
+                                class="btn-close btn-close-white"
+                                style="font-size: 0.55rem;"
+                                aria-label="Remove"
+                                onclick="removeTag(this)">
+                        </button>
+                    }
+                </span>
+            }
         }
-    }
+        @if (Model.Mode != ModelMode.View)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="AddTag"
+                    data-bs-toggle="modal" data-bs-target="#addTagModal">+Add</button>
+        }
+    </div>
     
     @if (Model.Mode == ModelMode.View)
     {
-        <textarea readonly asp-for="Content" class="form-control full-textarea auto-grow" ></textarea>    
+        <textarea readonly asp-for="Content" class="form-control full-textarea auto-grow"></textarea>
     }
     else
     {
-        <textarea asp-for="Content" class="form-control full-textarea auto-grow" ></textarea>
+        <textarea asp-for="Content" class="form-control full-textarea auto-grow"></textarea>
     }
+
 </form>
+
+<div class="modal fade" id="addTagModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body">
+                <select id="tag-select" class="form-select"></select>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="tag-add-btn" data-bs-dismiss="modal">Add</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function removeTag(badgeCloseBtnObj)
+    {
+        console.log("start removing");
+        console.log(badgeCloseBtnObj);
+        
+        var collection = badgeCloseBtnObj.closest('#tags-container');
+        console.log(collection);
+        badgeCloseBtnObj.closest('.badge').remove()
+        console.log(collection);
+        
+        collection.querySelectorAll('.tag-item').forEach((tag, index) => {
+            tag.querySelectorAll('input').forEach(input => {
+                input.name = input.name.replace(
+                    /Tags\[\d+\]/,
+                    `Tags[${index}]`
+                );
+            });
+        });
+    }
+    
+    document.addEventListener('DOMContentLoaded', function () {
+        const modalEl   = document.getElementById('addTagModal');
+        const select    = document.getElementById('tag-select');
+        const container = document.getElementById('tags-container');
+        const addBtn    = document.getElementById('tag-add-btn');
+
+        if (!modalEl) return;
+
+        // Ids of tags already on the note, so they aren't offered again
+        function existingIds() {
+            return Array.from(container.querySelectorAll('input[name$=".Id"]'))
+                        .map(i => i.value);
+        }
+
+        // 1. Load the tag list every time the modal opens
+        modalEl.addEventListener('show.bs.modal', async function () {
+            select.innerHTML = '';
+            const resp = await fetch('@Url.Action("ListTags", "Notes")');
+            const tags = await resp.json();
+            const used = existingIds();
+
+            tags.forEach(t => {
+                // handle both camelCase (default) and PascalCase JSON
+                const id   = t.id   ?? t.Id;
+                const name = t.name ?? t.Name;
+                if (used.includes(String(id))) return;
+                select.add(new Option(name, id));
+            });
+            addBtn.disabled = select.options.length === 0;
+        });
+
+        // 2. Add the selected tag to the list (modal is closed by data-bs-dismiss)
+        addBtn.addEventListener('click', function () {
+            if (select.selectedIndex < 0) return;
+
+            const id   = select.value;
+            const name = select.options[select.selectedIndex].text;
+            const index = container.querySelectorAll('.tag-item').length;
+
+            const wrapper = document.createElement('span');
+            wrapper.className = 'tag-item badge rounded-pill bg-primary d-inline-flex align-items-center gap-2';
+
+            const idInput = document.createElement('input');
+            idInput.type  = 'hidden';
+            idInput.name  = `Tags[${index}].Id`;
+            idInput.value = id;
+
+            const nameInput = document.createElement('input');
+            nameInput.type  = 'hidden';
+            nameInput.name  = `Tags[${index}].Name`;
+            nameInput.value = name;
+
+            const deleteTagBtn = document.createElement('button');
+            deleteTagBtn.type = 'button';
+            deleteTagBtn.style = 'font-size: 0.55rem;';
+            deleteTagBtn.className = 'btn-close btn-close-white';
+            deleteTagBtn.onclick = () => {
+                removeTag(deleteTagBtn);
+            };
+
+            const badge = document.createTextNode(name);
+
+            wrapper.append(idInput, nameInput, badge, deleteTagBtn);
+            
+            
+            // insert before the "+Add" button so it stays last
+            container.insertBefore(wrapper, container.querySelector('#AddTag'));
+        });
+    });
+</script>
